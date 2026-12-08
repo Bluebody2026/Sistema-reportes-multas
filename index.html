@@ -410,6 +410,7 @@ main{margin-left:var(--sidebar);flex:1;min-width:0;}
             <div class="form-grid">
               <div class="form-group"><label>Nombre completo</label><input type="text" id="ae-nombre"></div>
               <div class="form-group"><label>Cédula</label><input type="text" id="ae-cedula"></div>
+              <div class="form-group"><label>Grupo (opcional)</label><select id="ae-grupo"></select></div>
               <div class="form-group"><label>Cargo</label><input type="text" id="ae-cargo"></div>
               <div class="form-group"><label>Teléfono</label><input type="text" id="ae-telefono"></div>
               <div class="form-group"><label>Punto de contrato</label><select id="ae-punto"><option value="">Seleccionar...</option></select></div>
@@ -469,9 +470,10 @@ main{margin-left:var(--sidebar);flex:1;min-width:0;}
             <div class="card">
               <div class="card-head">📥 Carga masiva desde Excel</div>
               <div class="card-body">
-                <div style="font-size:12.5px;color:var(--muted);margin-bottom:12px;">Descarga la plantilla, complétala, y súbela para crear varias personas a la vez. Si el punto de contrato que escribes no existe todavía, se crea automáticamente.</div>
+                <div style="font-size:12.5px;color:var(--muted);margin-bottom:12px;">Descarga la plantilla (Grupo, Apellidos y Nombres, Cédula, Cargo, Fecha de ingreso), complétala, elige el punto de contrato y súbela. Todas las personas del archivo quedan en el punto elegido.</div>
                 <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
                   <button class="btn-sm btn-edit" onclick="descargarPlantillaPersonal()">⬇ Descargar plantilla</button>
+                  <select id="personal-excel-punto" style="max-width:240px;"><option value="">Seleccionar punto...</option></select>
                   <input type="file" id="personal-excel-file" accept=".xlsx,.xls" style="max-width:260px;">
                   <button class="btn-sm" style="background:var(--pri);color:white;border:none;" id="btn-subir-personal-excel" onclick="subirExcelPersonal()">📤 Subir Excel</button>
                 </div>
@@ -486,6 +488,7 @@ main{margin-left:var(--sidebar);flex:1;min-width:0;}
                 <div class="form-grid">
                   <div class="form-group"><label>Nombre completo</label><input type="text" id="p-nombre"></div>
                   <div class="form-group"><label>Cédula</label><input type="text" id="p-cedula"></div>
+                  <div class="form-group"><label>Grupo (opcional)</label><select id="p-grupo"></select></div>
                   <div class="form-group"><label>Cargo</label><input type="text" id="p-cargo"></div>
                   <div class="form-group"><label>Teléfono</label><input type="text" id="p-telefono"></div>
                   <div class="form-group"><label>Punto de contrato asignado (opcional si es Oficina San Felipe)</label><select id="p-area"><option value="">Seleccionar...</option></select></div>
@@ -494,7 +497,7 @@ main{margin-left:var(--sidebar);flex:1;min-width:0;}
                 <button class="btn-primary" style="width:auto;padding:10px 22px;" onclick="guardarPersona()">Guardar</button>
               </div>
             </div>
-            <div class="card"><div class="card-head">Personal registrado</div><div id="personal-list"><div class="empty">Cargando...</div></div></div>
+            <div class="card"><div class="card-head">Personal registrado <select id="personal-filtro-grupo" onchange="renderPersonalList()" style="width:170px;"></select></div><div id="personal-list"><div class="empty">Cargando...</div></div></div>
           </div>
 
           <div id="sub-supervisores" style="display:none;">
@@ -720,6 +723,7 @@ main{margin-left:var(--sidebar);flex:1;min-width:0;}
     <div class="modal-title">Editar personal</div>
     <div class="form-group"><label>Nombre completo</label><input type="text" id="ep-nombre"></div>
     <div class="form-group"><label>Cédula</label><input type="text" id="ep-cedula"></div>
+    <div class="form-group"><label>Grupo (opcional)</label><select id="ep-grupo"></select></div>
     <div class="form-group"><label>Cargo</label><input type="text" id="ep-cargo"></div>
     <div class="form-group"><label>Teléfono</label><input type="text" id="ep-telefono"></div>
     <div class="form-group"><label>Punto de contrato asignado</label><select id="ep-area"><option value="">Seleccionar...</option></select></div>
@@ -1368,22 +1372,26 @@ function populateSelects() {
   }
   fill('sv-area', puntos, 'Seleccionar...');
   fill('p-area', puntos, 'Seleccionar...');
+  { const esP = !!orgs[currentOrgId]?.principal;
+    const sp = document.getElementById('personal-excel-punto');
+    if (sp) { const cur = sp.value; sp.innerHTML = `<option value="">${esP ? 'Oficina San Felipe (sin punto)' : 'Seleccionar punto...'}</option>` + Object.entries(puntos).sort((a, b) => a[1].nombre.localeCompare(b[1].nombre, 'es')).map(([id, pt]) => `<option value="${id}">${escHtml(pt.nombre)}</option>`).join(''); if ([...sp.options].some(o => o.value === cur)) sp.value = cur; }
+    ['p-grupo', 'ae-grupo'].forEach(id => { const g = document.getElementById(id); if (g && !g.options.length) g.innerHTML = opcionesGrupo(); }); }
   const muSel = document.getElementById('mu-persona');
   if (muSel) {
     const cur = muSel.value;
-    muSel.innerHTML = '<option value="">Seleccionar del personal...</option>' + Object.entries(personal).filter(([k, p]) => p.estado !== 'Inactivo').map(([k, p]) => `<option value="${k}">${p.nombre} — ${p.cargo || ''}</option>`).join('');
+    muSel.innerHTML = '<option value="">Seleccionar del personal...</option>' + Object.entries(personal).filter(([k, p]) => p.estado !== 'Inactivo').map(([k, p]) => `<option value="${k}">${p.nombre} — ${p.cargo || ''}${p.grupo ? ' · ' + p.grupo : ''}</option>`).join('');
     if ([...muSel.options].some(o => o.value === cur)) muSel.value = cur;
   }
   const llSel = document.getElementById('ll-persona');
   if (llSel) {
     const cur = llSel.value;
-    llSel.innerHTML = '<option value="">Seleccionar del personal...</option>' + Object.entries(personal).filter(([k, p]) => p.estado !== 'Inactivo').map(([k, p]) => `<option value="${k}">${p.nombre} — ${p.cargo || ''}</option>`).join('');
+    llSel.innerHTML = '<option value="">Seleccionar del personal...</option>' + Object.entries(personal).filter(([k, p]) => p.estado !== 'Inactivo').map(([k, p]) => `<option value="${k}">${p.nombre} — ${p.cargo || ''}${p.grupo ? ' · ' + p.grupo : ''}</option>`).join('');
     if ([...llSel.options].some(o => o.value === cur)) llSel.value = cur;
   }
   const asSel = document.getElementById('as-persona');
   if (asSel) {
     const cur = asSel.value;
-    asSel.innerHTML = '<option value="">Seleccionar del personal...</option>' + Object.entries(personal).filter(([k, p]) => p.estado !== 'Inactivo').map(([k, p]) => `<option value="${k}">${p.nombre} — ${p.cargo || ''}${p.areaNombre ? ' · ' + p.areaNombre : ''}</option>`).join('');
+    asSel.innerHTML = '<option value="">Seleccionar del personal...</option>' + Object.entries(personal).filter(([k, p]) => p.estado !== 'Inactivo').map(([k, p]) => `<option value="${k}">${p.nombre} — ${p.cargo || ''}${p.grupo ? ' · ' + p.grupo : ''}${p.areaNombre ? ' · ' + p.areaNombre : ''}</option>`).join('');
     if ([...asSel.options].some(o => o.value === cur)) asSel.value = cur;
   }
 }
@@ -1492,7 +1500,7 @@ window.guardarNovedad = async function () {
       const url = await subirFoto(`orgs/${currentOrgId}/novedades/${novKey}/${Date.now()}_${file.name}`, file);
       fotos.push(url);
     }
-    const reportanteNombre = role === 'oficina' ? 'Oficina' : `${currentSupervisor.nombre} ${currentSupervisor.apellido}`;
+    const reportanteNombre = role === 'oficina' ? 'Oficina' : role === 'rrhh' ? `RRHH · ${currentRRHH.nombre} ${currentRRHH.apellido}` : `${currentSupervisor.nombre} ${currentSupervisor.apellido}`;
     await set(ref(db, `orgs/${currentOrgId}/novedades/${novKey}`), {
       fecha, hora, areaNombre, tipoNombre,
       asunto, que, quienes, obs, fotos, reportanteNombre, ts: Date.now()
@@ -1701,7 +1709,7 @@ window.guardarLlamado = async function () {
 
   const btn = document.getElementById('btn-guardar-llamado'); btn.disabled = true; btn.innerHTML = spinHtml + 'Guardando...';
   try {
-    const reportanteNombre = role === 'oficina' ? 'Oficina' : `${currentSupervisor.nombre} ${currentSupervisor.apellido}`;
+    const reportanteNombre = role === 'oficina' ? 'Oficina' : role === 'rrhh' ? `RRHH · ${currentRRHH.nombre} ${currentRRHH.apellido}` : `${currentSupervisor.nombre} ${currentSupervisor.apellido}`;
     await push(ref(db, `orgs/${currentOrgId}/llamados`), {
       personaId, personaNombre: personal[personaId]?.nombre || '', fecha, motivo, reportanteNombre, ts: Date.now()
     });
@@ -1721,7 +1729,7 @@ window.renderLlamados = function () {
     return `
     <div class="item-row">
       <div class="item-main">
-        <div class="item-title">${l.personaNombre} <span class="badge ${totalEnEseMes >= 2 ? 'badge-rechazada' : 'badge-pendiente'}">${totalEnEseMes}/2 este mes</span></div>
+        <div class="item-title">${l.personaNombre}${personal[l.personaId]?.grupo ? ' <span style="font-weight:400;color:var(--muted);font-size:12px;">(' + escHtml(personal[l.personaId].grupo) + ')</span>' : ''} <span class="badge ${totalEnEseMes >= 2 ? 'badge-rechazada' : 'badge-pendiente'}">${totalEnEseMes}/2 este mes</span></div>
         <div class="item-sub">${l.motivo}</div>
         <div class="item-sub">Reportó: <b>${l.reportanteNombre}</b> · ${l.fecha}</div>
       </div>
@@ -1759,7 +1767,7 @@ window.guardarMulta = async function () {
       const url = await subirFoto(`orgs/${currentOrgId}/multas/${muKey}/${Date.now()}_${file.name}`, file);
       fotos.push(url);
     }
-    const reportanteNombre = role === 'oficina' ? 'Oficina' : `${currentSupervisor.nombre} ${currentSupervisor.apellido}`;
+    const reportanteNombre = role === 'oficina' ? 'Oficina' : role === 'rrhh' ? `RRHH · ${currentRRHH.nombre} ${currentRRHH.apellido}` : `${currentSupervisor.nombre} ${currentSupervisor.apellido}`;
     await set(ref(db, `orgs/${currentOrgId}/multas/${muKey}`), {
       personaId, personaNombre: personal[personaId]?.nombre || '', montoSugerido: monto, fecha, motivo, fotos,
       reportanteNombre, estado: 'pendiente', ts: Date.now()
@@ -1781,7 +1789,7 @@ window.renderMultas = function () {
     return `
     <div class="item-row" style="align-items:flex-start;">
       <div class="item-main">
-        <div class="item-title">${m.personaNombre} — <span style="color:var(--pri);">${money(m.montoSugerido)}</span>${m.estado === 'aprobada' ? ` → <span style="color:var(--green);">${money(m.montoFinal)}</span>` : ''}</div>
+        <div class="item-title">${m.personaNombre}${personal[m.personaId]?.grupo ? ' <span style="font-weight:400;color:var(--muted);font-size:12px;">(' + escHtml(personal[m.personaId].grupo) + ')</span>' : ''} — <span style="color:var(--pri);">${money(m.montoSugerido)}</span>${m.estado === 'aprobada' ? ` → <span style="color:var(--green);">${money(m.montoFinal)}</span>` : ''}</div>
         <div class="item-sub">${m.motivo}</div>
         <div class="item-sub">Reportó: <b>${m.reportanteNombre}</b> · ${m.fecha}${m.obsRevision ? ' · Oficina: ' + m.obsRevision : ''}</div>
         ${m.fotos && m.fotos.length ? `<div class="foto-thumbs">${m.fotos.map(f => `<a href="${f}" target="_blank" class="foto-thumb"><img src="${f}"></a>`).join('')}</div>` : ''}
@@ -1827,7 +1835,7 @@ window.guardarSalidaPersonal = async function () {
   const err = document.getElementById('as-err');
   if (!personaId || !fecha) { err.textContent = 'Selecciona la persona y la fecha de salida.'; return; }
   const p = personal[personaId];
-  const reportanteNombre = role === 'oficina' ? 'Oficina' : `${currentSupervisor.nombre} ${currentSupervisor.apellido}`;
+  const reportanteNombre = role === 'oficina' ? 'Oficina' : role === 'rrhh' ? `RRHH · ${currentRRHH.nombre} ${currentRRHH.apellido}` : `${currentSupervisor.nombre} ${currentSupervisor.apellido}`;
   const updates = {};
   const key = push(ref(db, `orgs/${currentOrgId}/salidasPersonal`)).key;
   updates[`orgs/${currentOrgId}/salidasPersonal/${key}`] = {
@@ -1869,6 +1877,16 @@ window.renderSalidasPersonal = function () {
 };
 
 // ── AVISOS DE ENTRADA DE PERSONAL NUEVO (los aprueba RRHH) ───────────────────
+const GRUPOS = ['Grupo 1R', 'Grupo 2R', 'Grupo 3R', 'Grupo 4R', 'Grupo Fijo'];
+const normTxt = t => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+// Devuelve el grupo oficial a partir de lo escrito ('grupo 2r', 'GRUPO FIJO', '2R', 'fijo'...). null si no coincide.
+function grupoOficial(t) {
+  const n = normTxt(t).replace(/^grupo\s*/, '');
+  if (!n) return '';
+  return GRUPOS.find(g => normTxt(g).replace(/^grupo\s*/, '') === n) || null;
+}
+const opcionesGrupo = (sel = '') => '<option value="">Sin grupo</option>' + GRUPOS.map(g => `<option value="${g}" ${g === sel ? 'selected' : ''}>${g}</option>`).join('');
+const etiquetaGrupo = g => g ? ` · <b>${escHtml(g)}</b>` : '';
 function escHtml(t) { return String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 function contarPendientesEntrada(orgId) {
   const ing = (orgs[orgId] && orgs[orgId].ingresosPersonal) || {};
@@ -1913,6 +1931,7 @@ async function subirDocumentoEntrada(path, file) {
 window.guardarEntradaPersonal = async function () {
   const err = document.getElementById('ae-err'); err.textContent = '';
   const v = id => document.getElementById(id).value.trim();
+  const grupo = document.getElementById('ae-grupo').value;
   const nombre = v('ae-nombre'), cedula = v('ae-cedula'), cargo = v('ae-cargo'), telefono = v('ae-telefono'), ingreso = document.getElementById('ae-ingreso').value, obs = v('ae-obs');
   let areaId = document.getElementById('ae-punto').value;
   if (role === 'supervisor') areaId = currentSupervisor.areaId || '';
@@ -1938,10 +1957,11 @@ window.guardarEntradaPersonal = async function () {
     await set(ref(db, `orgs/${currentOrgId}/ingresosPersonal/${key}`), {
       nombre, cedula, cargo, telefono, areaId: areaId || null,
       areaNombre: areaId ? (puntos[areaId]?.nombre || '') : 'Oficina San Felipe',
-      ingreso, obs, documentos, estado: 'pendiente', creadoPorNombre, creadoPorRol: role, fecha: now(), ts: Date.now()
+      grupo: grupo || '', ingreso, obs, documentos, estado: 'pendiente', creadoPorNombre, creadoPorRol: role, fecha: now(), ts: Date.now()
     });
     showToast('✓ Aviso de entrada enviado. Queda pendiente de aprobación de RRHH.');
     ['ae-nombre', 'ae-cedula', 'ae-cargo', 'ae-telefono', 'ae-obs'].forEach(id => document.getElementById(id).value = '');
+    document.getElementById('ae-grupo').value = '';
     document.getElementById('ae-docs').value = ''; document.getElementById('ae-docs-lista').innerHTML = '';
   } catch (e) { console.error(e); err.textContent = 'No se pudo enviar el aviso (¿falló la subida de documentos?). Intenta de nuevo.'; }
   btn.disabled = false; btn.innerHTML = 'Enviar aviso de entrada';
@@ -1961,7 +1981,7 @@ window.renderEntradas = function () {
     return `<div class="item-row" style="align-items:flex-start;">
       <div class="item-main">
         <div class="item-title">${escHtml(a.nombre)} <span class="badge badge-${a.estado}">${etiqueta[a.estado] || a.estado}</span></div>
-        <div class="item-sub">${escHtml(a.cargo)} · Cédula: ${escHtml(a.cedula)} · ${escHtml(a.areaNombre || 'Sin punto')} · Ingreso: <b>${escHtml(a.ingreso)}</b>${a.telefono ? ' · Tel: ' + escHtml(a.telefono) : ''}</div>
+        <div class="item-sub">${escHtml(a.cargo)} · Cédula: ${escHtml(a.cedula)} · ${escHtml(a.areaNombre || 'Sin punto')}${etiquetaGrupo(a.grupo)} · Ingreso: <b>${escHtml(a.ingreso)}</b>${a.telefono ? ' · Tel: ' + escHtml(a.telefono) : ''}</div>
         <div class="item-sub">Registró: ${escHtml(a.creadoPorNombre)} · ${escHtml(a.fecha)}${a.obs ? ' · ' + escHtml(a.obs) : ''}</div>
         ${docs.length ? `<div class="item-sub" style="margin-top:4px;">${docs.map(d => `<a href="${escHtml(d.url)}" target="_blank" style="margin-right:10px;">📎 ${escHtml(d.nombre)}</a>`).join('')}</div>` : '<div class="item-sub">Sin documentos adjuntos.</div>'}
         ${a.estado === 'rechazada' ? `<div class="item-sub" style="color:var(--red);">Motivo del rechazo: ${escHtml(a.motivoRechazo || '—')} · ${escHtml(a.revisadoPor || '')} · ${escHtml(a.fechaRevision || '')}</div>` : ''}
@@ -1983,10 +2003,10 @@ window.aprobarEntrada = async function (k) {
   let personaId;
   if (dup) {
     personaId = dup[0];
-    updates[`${base}/personal/${personaId}`] = { ...dup[1], nombre: a.nombre, cargo: a.cargo, telefono: a.telefono || '', areaId: a.areaId || null, areaNombre: a.areaNombre, ingreso: a.ingreso, estado: 'Activo', documentos: [...Object.values(dup[1].documentos || {}), ...docs] };
+    updates[`${base}/personal/${personaId}`] = { ...dup[1], nombre: a.nombre, cargo: a.cargo, telefono: a.telefono || '', areaId: a.areaId || null, areaNombre: a.areaNombre, ingreso: a.ingreso, estado: 'Activo', grupo: a.grupo || dup[1].grupo || '', documentos: [...Object.values(dup[1].documentos || {}), ...docs] };
   } else {
     personaId = push(ref(db, `${base}/personal`)).key;
-    updates[`${base}/personal/${personaId}`] = { nombre: a.nombre, cedula: a.cedula, cargo: a.cargo, telefono: a.telefono || '', areaId: a.areaId || null, areaNombre: a.areaNombre, ingreso: a.ingreso, estado: 'Activo', documentos: docs };
+    updates[`${base}/personal/${personaId}`] = { nombre: a.nombre, cedula: a.cedula, cargo: a.cargo, telefono: a.telefono || '', areaId: a.areaId || null, areaNombre: a.areaNombre, ingreso: a.ingreso, estado: 'Activo', grupo: a.grupo || '', documentos: docs };
   }
   updates[`${base}/ingresosPersonal/${k}/estado`] = 'aprobada';
   updates[`${base}/ingresosPersonal/${k}/personaId`] = personaId;
@@ -2045,14 +2065,23 @@ window.exportarExcelMensual = function () {
 
   const cap = t => t ? t.charAt(0).toUpperCase() + t.slice(1) : '';
   const infoPersona = m => personal[m.personaId] || {};
-  const muRows = [['Fecha', 'Persona', 'Cédula', 'Cargo', 'Punto de contrato', 'Monto sugerido', 'Motivo', 'Estado', 'Monto final', 'Obs. oficina', 'Fecha de revisión', 'Reportó']];
-  mu.forEach(m => { const p = infoPersona(m); muRows.push([m.fecha, m.personaNombre, p.cedula || '', p.cargo || '', p.areaNombre || '', m.montoSugerido, m.motivo, cap(m.estado), m.montoFinal ?? '', m.obsRevision || '', m.fechaRevision || '', m.reportanteNombre]); });
-  muRows.push([]); muRows.push(['', '', '', '', '', '', '', 'TOTAL APROBADAS', +totalAprob.toFixed(2)]);
-  addSheet('Multas', muRows, [12, 24, 14, 18, 22, 14, 40, 16, 12, 26, 18, 20]);
+  const muRows = [['Fecha', 'Grupo', 'Persona', 'Cédula', 'Cargo', 'Punto de contrato', 'Monto sugerido', 'Motivo', 'Estado', 'Monto final', 'Obs. oficina', 'Fecha de revisión', 'Reportó']];
+  mu.forEach(m => { const p = infoPersona(m); muRows.push([m.fecha, p.grupo || 'Sin grupo', m.personaNombre, p.cedula || '', p.cargo || '', p.areaNombre || '', m.montoSugerido, m.motivo, cap(m.estado), m.montoFinal ?? '', m.obsRevision || '', m.fechaRevision || '', m.reportanteNombre]); });
+  muRows.push([]); muRows.push(['', '', '', '', '', '', '', '', 'TOTAL APROBADAS', +totalAprob.toFixed(2)]);
+  addSheet('Multas', muRows, [12, 14, 24, 14, 18, 22, 14, 40, 16, 12, 26, 18, 20]);
+  // Multas aprobadas por grupo
+  const porGrupo = {};
+  aprob.forEach(m => { const g = personal[m.personaId]?.grupo || 'Sin grupo'; porGrupo[g] = porGrupo[g] || { n: 0, t: 0 }; porGrupo[g].n++; porGrupo[g].t += (+m.montoFinal || 0); });
+  const ordG = [...GRUPOS, 'Sin grupo'].filter(g => porGrupo[g]);
+  const pgRows = [['Grupo', 'Multas aprobadas', 'Total ($)']];
+  ordG.forEach(g => pgRows.push([g, porGrupo[g].n, +porGrupo[g].t.toFixed(2)]));
+  pgRows.push([]); pgRows.push(['TOTAL', aprob.length, +totalAprob.toFixed(2)]);
+  addSheet('Multas por grupo', pgRows, [18, 18, 14]);
 
-  const persRows = [['Nombre', 'Cédula', 'Cargo', 'Teléfono', 'Punto de contrato', 'Fecha de ingreso', 'Estado', 'Documentos adjuntos']];
-  Object.values(personal).sort((a, b) => (a.nombre || '').localeCompare(b.nombre || '', 'es')).forEach(p => persRows.push([p.nombre, p.cedula, p.cargo || '', p.telefono || '', p.areaNombre || '', p.ingreso || '', p.estado || 'Activo', Object.values(p.documentos || {}).length]));
-  addSheet('Personal', persRows, [26, 14, 20, 14, 24, 14, 10, 12]);
+  const persRows = [['Grupo', 'Apellidos y nombres', 'Cédula', 'Cargo', 'Teléfono', 'Punto de contrato', 'Fecha de ingreso', 'Estado', 'Documentos adjuntos']];
+  const ordG2 = g => g ? GRUPOS.indexOf(g) : 99;
+  Object.values(personal).sort((a, b) => ordG2(a.grupo) - ordG2(b.grupo) || (a.nombre || '').localeCompare(b.nombre || '', 'es')).forEach(p => persRows.push([p.grupo || 'Sin grupo', p.nombre, p.cedula, p.cargo || '', p.telefono || '', p.areaNombre || '', p.ingreso || '', p.estado || 'Activo', Object.values(p.documentos || {}).length]));
+  addSheet('Personal', persRows, [14, 28, 14, 20, 14, 24, 14, 10, 12]);
 
   const novRows = [['Fecha', 'Hora', 'Punto', 'Tipo', 'Asunto', 'Qué sucedió', 'Involucrados', 'Observaciones', 'Reportó']];
   nov.forEach(n => novRows.push([n.fecha, n.hora || '', n.areaNombre, n.tipoNombre, n.asunto, n.que, n.quienes || '', n.obs || '', n.reportanteNombre]));
@@ -2062,9 +2091,9 @@ window.exportarExcelMensual = function () {
   ll.forEach(l => llRows.push([l.fecha, l.personaNombre, l.motivo, l.reportanteNombre]));
   addSheet('Llamados de atención', llRows, [12, 24, 40, 20]);
 
-  const entRows = [['Fecha', 'Nombre', 'Cédula', 'Cargo', 'Punto de contrato', 'Fecha de ingreso', 'Estado', 'Registró', 'Revisado por', 'Motivo del rechazo', 'Documentos']];
-  ent.forEach(a => entRows.push([a.fecha, a.nombre, a.cedula, a.cargo, a.areaNombre || '', a.ingreso || '', cap(a.estado), a.creadoPorNombre, a.revisadoPor || '', a.motivoRechazo || '', Object.values(a.documentos || {}).length]));
-  addSheet('Avisos de entrada', entRows, [18, 24, 14, 18, 22, 14, 12, 22, 24, 30, 11]);
+  const entRows = [['Fecha', 'Grupo', 'Nombre', 'Cédula', 'Cargo', 'Punto de contrato', 'Fecha de ingreso', 'Estado', 'Registró', 'Revisado por', 'Motivo del rechazo', 'Documentos']];
+  ent.forEach(a => entRows.push([a.fecha, a.grupo || 'Sin grupo', a.nombre, a.cedula, a.cargo, a.areaNombre || '', a.ingreso || '', cap(a.estado), a.creadoPorNombre, a.revisadoPor || '', a.motivoRechazo || '', Object.values(a.documentos || {}).length]));
+  addSheet('Avisos de entrada', entRows, [18, 14, 24, 14, 18, 22, 14, 12, 22, 24, 30, 11]);
 
   const salRows = [['Nombre', 'Cédula', 'Cargo', 'Punto de contrato', 'Fecha de ingreso', 'Fecha de salida', 'Motivo', 'Observación', 'Registrado por']];
   sal.forEach(x => salRows.push([x.personaNombre, x.cedula, x.cargo || '', x.areaNombre || '', x.ingreso || '', x.fechaSalida, x.motivo, x.obs || '', x.reportanteNombre]));
@@ -2088,7 +2117,7 @@ window.subirFotosGaleria = async function () {
       const url = await subirFoto(`orgs/${currentOrgId}/galeria/${fecha}/${Date.now()}_${file.name}`, file);
       fotos.push(url);
     }
-    const subidoPor = role === 'oficina' ? 'Oficina' : `${currentSupervisor.nombre} ${currentSupervisor.apellido}`;
+    const subidoPor = role === 'oficina' ? 'Oficina' : role === 'rrhh' ? `RRHH · ${currentRRHH.nombre} ${currentRRHH.apellido}` : `${currentSupervisor.nombre} ${currentSupervisor.apellido}`;
     await set(ref(db, `orgs/${currentOrgId}/galeria/${galKey}`), { fecha, fotos, subidoPor, ts: Date.now() });
     showToast('✓ Fotos subidas.');
     input.value = ''; document.getElementById('gal-preview').innerHTML = '';
@@ -2167,13 +2196,24 @@ window.eliminarFotosAntiguas = async function () {
 // ── CARGA MASIVA POR EXCEL ───────────────────────────────────────────────────
 window.descargarPlantillaPersonal = function () {
   const rows = [
-    ['Nombre completo', 'Cédula', 'Cargo', 'Teléfono', 'Punto de contrato', 'Fecha de ingreso (AAAA-MM-DD)'],
-    ['Erick Cunalata', '0912345678', 'Guardia', '0991234567', 'Metro de Quito', '2025-01-15']
+    ['GRUPO', 'APELLIDOS Y NOMBRES', 'CÉDULA', 'CARGO', 'FECHA DE INGRESO'],
+    ['GRUPO 1R', 'CUNALATA PEREZ ERICK', '0912345678', 'Guardia', '2025-01-15']
   ];
   const ws = XLSX.utils.aoa_to_sheet(rows);
-  ws['!cols'] = [{ wch: 26 }, { wch: 14 }, { wch: 18 }, { wch: 14 }, { wch: 26 }, { wch: 22 }];
+  ws['!cols'] = [{ wch: 14 }, { wch: 34 }, { wch: 14 }, { wch: 22 }, { wch: 18 }];
+  const wi = XLSX.utils.aoa_to_sheet([
+    ['CÓMO USAR ESTA PLANTILLA'], [],
+    ['1. Una fila por persona, desde la fila 2 (la fila de ejemplo bórrala antes de subir).'],
+    ['2. No cambies los nombres de las columnas de la fila 1.'],
+    ['3. GRUPO: GRUPO 1R, GRUPO 2R, GRUPO 3R, GRUPO 4R o GRUPO FIJO (mayúsculas o minúsculas da igual). Si lo dejas vacío, queda "Sin grupo". Si escribes otro nombre, esa fila se omite y se reporta como error.'],
+    ['4. APELLIDOS Y NOMBRES y CÉDULA son obligatorios.'],
+    ['5. FECHA DE INGRESO como Año-Mes-Día (2025-01-15). Es opcional.'],
+    ['6. En el sistema elige el punto de contrato y sube el archivo: todas las personas quedan en ese punto.']
+  ]);
+  wi['!cols'] = [{ wch: 110 }];
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Personal');
+  XLSX.utils.book_append_sheet(wb, wi, 'Instrucciones');
   XLSX.writeFile(wb, 'Plantilla_Personal.xlsx');
 };
 
@@ -2245,41 +2285,52 @@ window.subirExcelPersonal = async function () {
   const input = document.getElementById('personal-excel-file');
   const resultado = document.getElementById('personal-excel-resultado');
   if (!input.files.length) { showToast('Selecciona primero un archivo Excel.', 'err'); return; }
+  const areaId = document.getElementById('personal-excel-punto').value;
+  if (!areaId && !esPrincipal) { showToast('Elige primero el punto de contrato donde quedará este personal.', 'err'); return; }
   const btn = document.getElementById('btn-subir-personal-excel'); btn.disabled = true; btn.innerHTML = spinHtml + 'Procesando...';
   resultado.innerHTML = '';
   try {
-    const filas = await leerPrimeraHojaExcel(input.files[0]);
+    const filasRaw = await leerPrimeraHojaExcel(input.files[0]);
+    // Encabezados tolerantes: sin tildes, mayúsculas ni espacios de más
+    const filas = filasRaw.map(r => { const o = {}; Object.keys(r).forEach(k => { o[normTxt(k)] = r[k]; }); return o; });
+    const col = (f, ...nombres) => { for (const n of nombres) if (f[n] !== undefined && String(f[n]).trim() !== '') return f[n]; return ''; };
+    const areaNombre = areaId ? (puntos[areaId]?.nombre || '') : 'Oficina San Felipe';
     const updates = {};
-    const nuevasAreas = {};
-    // Clave = cédula + punto (así la misma persona sí puede repetirse en puntos distintos de esta organización)
-    const combosExistentes = new Set(Object.values(personal).map(p => `${(p.cedula || '').trim()}|${p.areaId || ''}`));
+    const existentes = new Map(Object.entries(personal).map(([k, p]) => [`${(p.cedula || '').trim()}|${p.areaId || ''}`, k]));
+    let gruposActualizados = 0, sinCambios = 0;
     const combosEnArchivo = new Set();
     let creados = 0, duplicados = 0, errores = [];
     for (let i = 0; i < filas.length; i++) {
       const f = filas[i];
-      const nombre = String(f['Nombre completo'] || '').trim();
-      const cedula = String(f['Cédula'] || '').trim();
-      const cargo = String(f['Cargo'] || '').trim();
-      const telefono = String(f['Teléfono'] || '').trim();
-      const puntoTxt = String(f['Punto de contrato'] || '').trim();
-      let ingreso = f['Fecha de ingreso (AAAA-MM-DD)'] || '';
+      const nombre = String(col(f, 'apellidos y nombres', 'nombre completo', 'nombres')).trim();
+      const cedula = String(col(f, 'cedula')).trim();
+      const cargo = String(col(f, 'cargo')).trim();
+      const telefono = String(col(f, 'telefono')).trim();
+      const grupoTxt = String(col(f, 'grupo')).trim();
+      let ingreso = col(f, 'fecha de ingreso', 'fecha de ingreso (aaaa-mm-dd)');
       if (ingreso instanceof Date) ingreso = ingreso.toISOString().slice(0, 10);
       else ingreso = String(ingreso).trim();
-      if (!nombre || !cedula) { errores.push(`Fila ${i + 2}: falta nombre o cédula.`); continue; }
-      let areaId = null;
-      if (puntoTxt) areaId = await obtenerOCrearPuntoId(puntoTxt, updates, nuevasAreas);
-      if (!areaId && !esPrincipal) { errores.push(`Fila ${i + 2} (${nombre}): falta el punto de contrato.`); continue; }
+      if (!nombre && !cedula && !grupoTxt) continue; // fila vacía
+      if (!nombre || !cedula) { errores.push(`Fila ${i + 2}: falta apellidos y nombres o cédula.`); continue; }
+      const grupo = grupoOficial(grupoTxt);
+      if (grupo === null) { errores.push(`Fila ${i + 2} (${nombre}): el grupo "${grupoTxt}" no existe. Usa GRUPO 1R, 2R, 3R, 4R o FIJO.`); continue; }
       const combo = `${cedula}|${areaId || ''}`;
-      if (combosExistentes.has(combo) || combosEnArchivo.has(combo)) { duplicados++; continue; }
+      if (combosEnArchivo.has(combo)) { duplicados++; continue; }
+      if (existentes.has(combo)) {
+        const kEx = existentes.get(combo), pEx = personal[kEx];
+        if (grupo && grupo !== (pEx.grupo || '')) { updates[`orgs/${currentOrgId}/personal/${kEx}/grupo`] = grupo; gruposActualizados++; }
+        else sinCambios++;
+        combosEnArchivo.add(combo);
+        continue;
+      }
       const key = push(ref(db, `orgs/${currentOrgId}/personal`)).key;
-      updates[`orgs/${currentOrgId}/personal/${key}`] = { nombre, cedula, cargo, telefono, areaId, areaNombre: areaId ? (puntos[areaId]?.nombre || puntoTxt) : 'Oficina San Felipe', ingreso, estado: 'Activo' };
+      updates[`orgs/${currentOrgId}/personal/${key}`] = { nombre, cedula, cargo, telefono, areaId: areaId || null, areaNombre, ingreso, estado: 'Activo', grupo: grupo || '' };
       combosEnArchivo.add(combo);
       creados++;
     }
-    if (creados > 0) await update(ref(db), updates);
-    const puntosNuevos = Object.keys(nuevasAreas).length;
-    resultado.innerHTML = `<div style="color:var(--green);font-weight:700;">✓ ${creados} persona(s) creada(s)${puntosNuevos ? ` · ${puntosNuevos} punto(s) de contrato nuevo(s)` : ''}${duplicados ? ` · ${duplicados} fila(s) omitida(s) por estar ya registrada esa persona en ese mismo punto` : ''}.</div>` +
-      (errores.length ? `<div style="color:var(--red);margin-top:6px;">${errores.length} fila(s) con error:<br>${errores.join('<br>')}</div>` : '');
+    if (Object.keys(updates).length) await update(ref(db), updates);
+    resultado.innerHTML = `<div style="color:var(--green);font-weight:700;">✓ ${creados} persona(s) creada(s) en "${escHtml(areaNombre)}" · ${gruposActualizados} grupo(s) actualizado(s) · ${sinCambios} ya registrada(s) sin cambios${duplicados ? ` · ${duplicados} fila(s) repetida(s) en el archivo` : ''}.</div>` +
+      (errores.length ? `<div style="color:var(--red);margin-top:6px;">${errores.length} fila(s) con error:<br>${errores.map(escHtml).join('<br>')}</div>` : '');
     input.value = '';
     showToast('✓ Carga masiva completada.');
   } catch (e) { console.error(e); resultado.innerHTML = '<div style="color:var(--red);">Error al leer el archivo. Verifica que sea el formato de la plantilla.</div>'; }
@@ -2345,6 +2396,7 @@ window.guardarPersona = async function () {
   const telefono = document.getElementById('p-telefono').value.trim();
   const areaId = document.getElementById('p-area').value;
   const ingreso = document.getElementById('p-ingreso').value;
+  const grupo = document.getElementById('p-grupo').value;
   if (!nombre || !cedula) return showToast('Ingresa al menos nombre y cédula.', 'err');
   if (!areaId && !esPrincipal) return showToast('Selecciona el punto de contrato al que se asigna.', 'err');
 
@@ -2356,9 +2408,10 @@ window.guardarPersona = async function () {
     if (!confirm(`Esta cédula ya está registrada en "${enOtra.orgNombre}" como "${enOtra.nombre}".\n\n¿Deseas agregarla también en esta organización?`)) return;
   }
 
-  await push(ref(db, `orgs/${currentOrgId}/personal`), { nombre, cedula, cargo, telefono, areaId: areaId || null, areaNombre: areaId ? (puntos[areaId]?.nombre || '') : 'Oficina San Felipe', ingreso, estado: 'Activo' });
+  await push(ref(db, `orgs/${currentOrgId}/personal`), { nombre, cedula, cargo, telefono, areaId: areaId || null, areaNombre: areaId ? (puntos[areaId]?.nombre || '') : 'Oficina San Felipe', ingreso, estado: 'Activo', grupo: grupo || '' });
   showToast('✓ Personal agregado.');
   ['p-nombre', 'p-cedula', 'p-cargo', 'p-telefono', 'p-ingreso'].forEach(id => document.getElementById(id).value = '');
+  document.getElementById('p-grupo').value = '';
   document.getElementById('p-area').value = '';
 };
 
@@ -2366,10 +2419,17 @@ function renderPersonalList() {
   const box = document.getElementById('personal-list'); if (!box) return;
   const entries = Object.entries(personal);
   if (!entries.length) { box.innerHTML = '<div class="empty">Sin personal registrado.</div>'; return; }
-  box.innerHTML = entries.map(([k, p]) => `
+  const fg = document.getElementById('personal-filtro-grupo');
+  if (fg && !fg.options.length) fg.innerHTML = '<option value="">Todos los grupos</option>' + GRUPOS.map(g => `<option value="${g}">${g}</option>`).join('') + '<option value="__sin">Sin grupo</option>';
+  const filtro = fg ? fg.value : '';
+  const ordGrupo = g => g ? GRUPOS.indexOf(g) : 99;
+  entries.sort((a, b) => ordGrupo(a[1].grupo) - ordGrupo(b[1].grupo) || (a[1].nombre || '').localeCompare(b[1].nombre || '', 'es'));
+  const vis = entries.filter(([k, p]) => !filtro || (filtro === '__sin' ? !p.grupo : p.grupo === filtro));
+  if (!vis.length) { box.innerHTML = '<div class="empty">No hay personal en ese grupo.</div>'; return; }
+  box.innerHTML = vis.map(([k, p]) => `
     <div class="item-row">
       <div class="item-main" style="cursor:pointer;" onclick="verDetallePersona('${k}')">
-        <div class="item-title">${p.nombre} ${p.estado === 'Inactivo' ? '<span class="badge badge-rechazada">Inactivo</span>' : ''}</div>
+        <div class="item-title">${p.nombre} ${p.grupo ? `<span class="badge badge-pendiente">${escHtml(p.grupo)}</span>` : ''} ${p.estado === 'Inactivo' ? '<span class="badge badge-rechazada">Inactivo</span>' : ''}</div>
         <div class="item-sub">${p.cargo || ''} · Cédula: ${p.cedula} · <b>${p.areaNombre || 'Sin asignar'}</b> ${p.telefono ? '· ' + p.telefono : ''}</div>
       </div>
       <button class="btn-sm btn-edit" onclick="abrirModalEditarPersona('${k}')">Editar</button>
@@ -2378,6 +2438,8 @@ function renderPersonalList() {
     </div>
   `).join('');
 }
+
+window.renderPersonalList = renderPersonalList;
 
 window.eliminarPersona = async function (k) {
   const p = personal[k];
@@ -2424,6 +2486,7 @@ window.usarPersonaEncontrada = function (idx) {
   document.getElementById('p-cedula').value = p.cedula || '';
   document.getElementById('p-cargo').value = p.cargo || '';
   document.getElementById('p-telefono').value = p.telefono || '';
+  document.getElementById('p-grupo').value = p.grupo || '';
   cerrarModal('modal-buscar-personal');
   showToast('Datos copiados — elige el punto de contrato de esta organización y guarda.');
 };
@@ -2443,6 +2506,7 @@ window.abrirModalEditarPersona = function (k) {
   document.getElementById('ep-cargo').value = p.cargo || '';
   document.getElementById('ep-telefono').value = p.telefono || '';
   document.getElementById('ep-ingreso').value = p.ingreso || '';
+  document.getElementById('ep-grupo').innerHTML = opcionesGrupo(p.grupo || '');
   document.getElementById('ep-err').textContent = '';
   const sel = document.getElementById('ep-area');
   sel.innerHTML = '<option value="">Seleccionar...</option>' + Object.entries(puntos).map(([pk, pt]) => `<option value="${pk}" ${pk === p.areaId ? 'selected' : ''}>${pt.nombre}</option>`).join('');
@@ -2457,12 +2521,13 @@ window.guardarEdicionPersona = async function () {
   const telefono = document.getElementById('ep-telefono').value.trim();
   const areaId = document.getElementById('ep-area').value;
   const ingreso = document.getElementById('ep-ingreso').value;
+  const grupo = document.getElementById('ep-grupo').value;
   const err = document.getElementById('ep-err');
   if (!nombre || !cedula) { err.textContent = 'Completa al menos nombre y cédula.'; return; }
   if (!areaId && !esPrincipal) { err.textContent = 'Selecciona el punto de contrato al que se asigna.'; return; }
   const dup = Object.entries(personal).find(([k, p]) => k !== editandoPersonaId && (p.cedula || '').trim() === cedula && (p.areaId || null) === (areaId || null));
   if (dup) { err.textContent = `"${dup[1].nombre}" ya está registrado en ese punto de contrato.`; return; }
-  await update(ref(db, `orgs/${currentOrgId}/personal/${editandoPersonaId}`), { nombre, cedula, cargo, telefono, areaId: areaId || null, areaNombre: areaId ? (puntos[areaId]?.nombre || '') : 'Oficina San Felipe', ingreso });
+  await update(ref(db, `orgs/${currentOrgId}/personal/${editandoPersonaId}`), { nombre, cedula, cargo, telefono, areaId: areaId || null, areaNombre: areaId ? (puntos[areaId]?.nombre || '') : 'Oficina San Felipe', ingreso, grupo: grupo || '' });
   showToast('✓ Personal actualizado.');
   cerrarModal('modal-editar-persona');
 };
@@ -2470,7 +2535,7 @@ window.guardarEdicionPersona = async function () {
 window.verDetallePersona = function (k) {
   const p = personal[k];
   document.getElementById('persona-detalle-nombre').textContent = p.nombre;
-  document.getElementById('persona-detalle-info').innerHTML = `${p.cargo || ''} · Cédula: ${p.cedula} · ${p.areaNombre || 'Sin área'} · Ingreso: ${p.ingreso || '—'} · Estado: ${p.estado || 'Activo'}`;
+  document.getElementById('persona-detalle-info').innerHTML = `${p.cargo || ''} · Cédula: ${p.cedula} · ${p.areaNombre || 'Sin área'} · Grupo: ${p.grupo || 'Sin grupo'} · Ingreso: ${p.ingreso || '—'} · Estado: ${p.estado || 'Activo'}`;
   const misNov = Object.values(novedades).filter(n => (n.quienes || '').toLowerCase().includes(p.nombre.toLowerCase()));
   const misMul = Object.entries(multas).filter(([k2, m]) => m.personaId === k);
   document.getElementById('persona-detalle-novedades').innerHTML = misNov.length ? misNov.map(n => `<div class="item-row"><div class="item-main"><div class="item-title">${n.asunto}</div><div class="item-sub">${n.fecha} · ${n.tipoNombre}</div></div></div>`).join('') : '<div class="empty">Sin novedades relacionadas.</div>';
@@ -2765,9 +2830,9 @@ window.subirMembrete = async function () {
 window.exportarExcel = function () {
   const wb = XLSX.utils.book_new();
 
-  const persRows = [['Nombre', 'Cédula', 'Cargo', 'Teléfono', 'Área', 'Fecha de ingreso', 'Estado']];
-  Object.values(personal).forEach(p => persRows.push([p.nombre, p.cedula, p.cargo || '', p.telefono || '', p.areaNombre || '', p.ingreso || '', p.estado || 'Activo']));
-  const wsP = XLSX.utils.aoa_to_sheet(persRows); wsP['!cols'] = [{ wch: 24 }, { wch: 14 }, { wch: 18 }, { wch: 14 }, { wch: 20 }, { wch: 14 }, { wch: 10 }];
+  const persRows = [['Grupo', 'Nombre', 'Cédula', 'Cargo', 'Teléfono', 'Área', 'Fecha de ingreso', 'Estado']];
+  Object.values(personal).forEach(p => persRows.push([p.grupo || 'Sin grupo', p.nombre, p.cedula, p.cargo || '', p.telefono || '', p.areaNombre || '', p.ingreso || '', p.estado || 'Activo']));
+  const wsP = XLSX.utils.aoa_to_sheet(persRows); wsP['!cols'] = [{ wch: 14 }, { wch: 24 }, { wch: 14 }, { wch: 18 }, { wch: 14 }, { wch: 20 }, { wch: 14 }, { wch: 10 }];
   XLSX.utils.book_append_sheet(wb, wsP, 'Personal');
 
   const novRows = [['Fecha', 'Hora', 'Área', 'Tipo', 'Asunto', 'Qué sucedió', 'Involucrados', 'Observaciones', 'Reportó']];
