@@ -1976,8 +1976,10 @@ window.renderEntradas = function () {
   const etiqueta = { pendiente: 'Pendiente de RRHH', aprobada: 'Aprobado', rechazada: 'Rechazado' };
   box.innerHTML = items.map(([k, a]) => {
     const docs = Object.values(a.documentos || {});
-    const acciones = (role === 'rrhh' && a.estado === 'pendiente')
-      ? `<div style="display:flex;gap:6px;"><button class="btn-sm btn-ok" onclick="aprobarEntrada('${k}')">✓ Aprobar</button><button class="btn-sm btn-del" onclick="rechazarEntrada('${k}')">✕ Rechazar</button></div>` : '';
+    const btnAprobar = (role === 'rrhh' && a.estado === 'pendiente')
+      ? `<button class="btn-sm btn-ok" onclick="aprobarEntrada('${k}')">✓ Aprobar</button><button class="btn-sm btn-del" onclick="rechazarEntrada('${k}')">✕ Rechazar</button>` : '';
+    const btnEliminar = role === 'oficina' ? `<button class="btn-sm btn-del" onclick="eliminarEntrada('${k}')">🗑 Eliminar</button>` : '';
+    const acciones = (btnAprobar || btnEliminar) ? `<div style="display:flex;gap:6px;flex-wrap:wrap;">${btnAprobar}${btnEliminar}</div>` : '';
     return `<div class="item-row" style="align-items:flex-start;">
       <div class="item-main">
         <div class="item-title">${escHtml(a.nombre)} <span class="badge badge-${a.estado}">${etiqueta[a.estado] || a.estado}</span></div>
@@ -2015,6 +2017,21 @@ window.aprobarEntrada = async function (k) {
   updates[`${base}/ingresosPersonal/${k}/fechaRevisionTs`] = Date.now();
   try { await update(ref(db), updates); showToast(`✓ Aprobado. ${a.nombre} se agregó al listado de personal.`); }
   catch (e) { console.error(e); showToast('No se pudo aprobar. Intenta de nuevo.', 'err'); }
+};
+
+window.eliminarEntrada = async function (k) {
+  if (role !== 'oficina') { showToast('Solo Oficina puede eliminar avisos de entrada.', 'err'); return; }
+  const a = ingresosPersonal[k]; if (!a) return;
+  const extra = a.estado === 'aprobada' ? '\n\nOJO: este aviso ya fue aprobado, así que la persona sigue en el listado de personal. Eliminar el aviso NO la quita del personal.' : '';
+  if (!confirm(`¿Eliminar definitivamente el aviso de entrada de ${a.nombre}?\n\nSe borra el aviso y sus documentos adjuntos, y no queda ningún registro. No se puede deshacer.${extra}`)) return;
+  let noBorrados = 0;
+  for (const d of Object.values(a.documentos || {})) {
+    try { await deleteObject(sref(storage, d.url)); } catch (e) { console.error('No se pudo borrar un documento del almacenamiento', e); noBorrados++; }
+  }
+  try {
+    await remove(ref(db, `orgs/${currentOrgId}/ingresosPersonal/${k}`));
+    showToast(`✓ Aviso eliminado${noBorrados ? ` (${noBorrados} documento(s) no se pudieron borrar del almacenamiento)` : ''}.`);
+  } catch (e) { console.error(e); showToast('No se pudo eliminar el aviso. Intenta de nuevo.', 'err'); }
 };
 
 window.rechazarEntrada = async function (k) {
