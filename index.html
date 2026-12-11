@@ -1835,6 +1835,10 @@ window.guardarSalidaPersonal = async function () {
   const err = document.getElementById('as-err');
   if (!personaId || !fecha) { err.textContent = 'Selecciona la persona y la fecha de salida.'; return; }
   const p = personal[personaId];
+  if (p.ingreso && fecha < p.ingreso) {
+    const fmt = d => d.split('-').reverse().join('/');
+    err.textContent = `La fecha de salida (${fmt(fecha)}) no puede ser anterior a la fecha de ingreso (${fmt(p.ingreso)}).`; return;
+  }
   const reportanteNombre = role === 'oficina' ? 'Oficina' : role === 'rrhh' ? `RRHH · ${currentRRHH.nombre} ${currentRRHH.apellido}` : `${currentSupervisor.nombre} ${currentSupervisor.apellido}`;
   const updates = {};
   const key = push(ref(db, `orgs/${currentOrgId}/salidasPersonal`)).key;
@@ -1860,6 +1864,19 @@ window.poblarFiltroMesSalidas = function () {
   if ([...sel.options].some(o => o.value === cur)) sel.value = cur;
 };
 
+window.eliminarSalida = async function (k) {
+  if (role !== 'oficina') { showToast('Solo Oficina puede eliminar avisos de salida.', 'err'); return; }
+  const x = salidasPersonal[k]; if (!x) return;
+  const otras = Object.entries(salidasPersonal).filter(([k2, y]) => k2 !== k && y.personaId === x.personaId);
+  const reactivar = !!personal[x.personaId] && personal[x.personaId].estado === 'Inactivo' && !otras.length;
+  if (!confirm(`¿Eliminar definitivamente el aviso de salida de ${x.personaNombre} (${x.fechaSalida})?\n\nNo queda ningún registro y no se puede deshacer.${reactivar ? '\n\n' + x.personaNombre + ' volverá a estado Activo.' : ''}`)) return;
+  const updates = {};
+  updates[`orgs/${currentOrgId}/salidasPersonal/${k}`] = null;
+  if (reactivar) updates[`orgs/${currentOrgId}/personal/${x.personaId}/estado`] = 'Activo';
+  try { await update(ref(db), updates); showToast(`✓ Aviso de salida eliminado${reactivar ? ` y ${x.personaNombre} volvió a Activo` : ''}.`); }
+  catch (e) { console.error(e); showToast('No se pudo eliminar el aviso. Intenta de nuevo.', 'err'); }
+};
+
 window.renderSalidasPersonal = function () {
   const box = document.getElementById('salidas-list'); if (!box) return;
   const mesF = document.getElementById('as-filtro-mes')?.value || '';
@@ -1872,6 +1889,7 @@ window.renderSalidasPersonal = function () {
         <div class="item-title">${s.personaNombre}</div>
         <div class="item-sub">${s.cargo || ''} · Cédula: ${s.cedula} · ${s.areaNombre || 'Sin punto'} · Ingreso: ${s.ingreso || '—'} · Salida: <b>${s.fechaSalida}</b> · ${s.motivo}${s.obs ? ' · ' + s.obs : ''}</div>
       </div>
+      ${role === 'oficina' ? `<button class="btn-sm btn-del" onclick="eliminarSalida('${k}')">🗑 Eliminar</button>` : ''}
     </div>
   `).join('');
 };
